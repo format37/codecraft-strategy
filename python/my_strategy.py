@@ -248,22 +248,22 @@ class MyStrategy:
             # left
             x = spot.x-1
             y = spot.y+i
-            if x>=0 and y>=0 and x<map_size and y<map_size and grid[0][x][y] == 0:
+            if x>=0 and y>=0 and x<map_size and y<map_size and (grid[0][x][y] == 0 or grid[0][x][y] == 2):
                 spots.append([x,y])
             # right
             x = spot.x+unit_size
             y = spot.y+i
-            if x>=0 and y>=0 and x<map_size and y<map_size and grid[0][x][y] == 0:
+            if x>=0 and y>=0 and x<map_size and y<map_size and (grid[0][x][y] == 0 or grid[0][x][y] == 2):
                 spots.append([x,y])
             # top
             x = spot.x+i
             y = spot.y+unit_size
-            if x>=0 and y>=0 and x<map_size and y<map_size and grid[0][x][y] == 0:
+            if x>=0 and y>=0 and x<map_size and y<map_size and (grid[0][x][y] == 0 or grid[0][x][y] == 2):
                 spots.append([x,y])
             # bottom
             x = spot.x+i
             y = spot.y-1
-            if x>=0 and y>=0 and x<map_size and y<map_size and grid[0][x][y] == 0:
+            if x>=0 and y>=0 and x<map_size and y<map_size and (grid[0][x][y] == 0 or grid[0][x][y] == 2):
                 spots.append([x,y])
         return spots
 
@@ -304,85 +304,29 @@ class MyStrategy:
     def get_entity(self, mine, entity_id):
         return next((e for e in mine if e.id == entity_id), None)
 
-    def repair_action(self, entity, grid, builder, result, current_spot, player_view):
-        entity_props = player_view.entity_properties[entity.entity_type]
-        spots_around = self.free_spots_around(entity.position, entity_props.size, grid)
-        if current_spot>len(spots_around)-1:
-            current_spot = 0
-        if len(spots_around):
-            move_spot = spots_around[current_spot]
-            result.entity_actions[builder.id] = EntityAction(
-                MoveAction(move_spot, True, False), None, None, RepairAction(entity.id))
-            current_spot += 1 # New spot for each new repair unit
-            if current_spot>len(spots_around)-1:
-                current_spot = 0
-
     def builder_action(self, result, mine, resources, builders, base, player_view, grid, population_capacity):
-        # house = next((e for e in mine if e.entity_type == EntityType.HOUSE), None)
         repair_order = self.get_repair_order(player_view, grid, mine)
         build_order = self.get_build_order(resources, player_view, grid, repair_order, population_capacity)
-        # TODO: Don't update builder until his current task is not finished
         if len(build_order)==0 and len(repair_order)==0:
             return
         
-        # if len(self.builders)<2: # TODO: Fix - Buggy with 3
-        #     for b in builders:
-        #         self.builders.append(b)
-        
-        # ranged_props = player_view.entity_properties[EntityType.RANGED_BASE]
-        # house_props = player_view.entity_properties[EntityType.HOUSE]
-
-        # House
-        # house_spot = None
-        # if EntityType.HOUSE in build_order:
-        #     house_spot = self.place_finder(grid, house_props.size, EntityType.HOUSE)
-            # house_spots_around = self.free_spots_around(house_spot, house_props.size, grid)
-
-        # Ranged factory
-        # if EntityType.RANGED_BASE in build_order:
-        #     ranged_spot = self.place_finder(grid, ranged_props.size, EntityType.RANGED_BASE)
-            # ranged_spots_around = self.free_spots_around(ranged_spot, ranged_props.size, grid)
-
-        # current_spot = 0 # TODO: Make special for each building
-
-        # house_in_order_to_repair = []
-        # ranged_in_order_to_repair = []
-        # for entity in repair_order:
-        #     if entity.entity_type == EntityType.HOUSE:
-        #         house_in_order_to_repair.append(entity)
-        #     elif entity.entity_type == EntityType.RANGED_BASE:
-        #         ranged_in_order_to_repair.append(entity)
-
-        # for builder in self.builders:
-        # Iterate thru the build order
+        b_max = 3
         # Put in queue: building entity, spots_around, builders
         build_plan = np.zeros((5,*grid[0].shape), dtype=np.uint16)
         for entity_type in build_order:
             entity_size = player_view.entity_properties[entity_type].size
             spot = self.place_finder(grid, entity_size, entity_type)
-            # spots_around = self.free_spots_around(spot, entity_size, grid)
             spots_around = self.free_spots_around_v2(spot, entity_size, grid)
             if len(spots_around):
-                # build = BuildAction(entity.entity_type, spot)
                 idx = np.asarray(spots_around)
                 build_plan[0][idx[:,0],idx[:,1]] = 1 # Spot to stay for builders
-                # move_spot = spots_around[current_spot]
-                # action = MoveAction(move_spot, True, False)
-                # result.entity_actions[builder.id] = EntityAction(action, build, None, None)
-                # build_plan[spot.x, spot.y] = self.entity_map[entity_type]
                 build_plan[1][idx[:,0],idx[:,1]] = spot.x
                 build_plan[2][idx[:,0],idx[:,1]] = spot.y
                 build_plan[3][idx[:,0],idx[:,1]] = self.entity_map[entity_type]
-                pass
         for entity in repair_order:
-            # need: builder id, move spot, repair entity id
             entity_size = player_view.entity_properties[entity.entity_type].size
-            # spot = self.place_finder(grid, entity_size, entity.entity_type)
             spot = entity.position
-            # entity_props = player_view.entity_properties[entity.entity_type]
             spots_around = self.free_spots_around_v2(entity.position, entity_size, grid)
-            # if current_spot>len(spots_around)-1:
-            #     current_spot = 0
             if len(spots_around):
                 idx = np.asarray(spots_around)
                 build_plan[0][idx[:,0],idx[:,1]] = 1 # Spot to stay for builders
@@ -390,18 +334,7 @@ class MyStrategy:
                 build_plan[2][idx[:,0],idx[:,1]] = spot.y
                 build_plan[3][idx[:,0],idx[:,1]] = 11 # Repair
                 build_plan[4][idx[:,0],idx[:,1]] = entity.id # Repair
-            #     move_spot = spots_around[current_spot]
-            #     result.entity_actions[builder.id] = EntityAction(
-            #         MoveAction(move_spot, True, False), None, None, RepairAction(entity.id))
-            #     current_spot += 1 # New spot for each new repair unit
-            #     if current_spot>len(spots_around)-1:
-            #         current_spot = 0
 
-            # if entity.entity_type == EntityType.HOUSE:
-        #         house_in_order_to_repair.append(entity)
-        # Find nearest builders for each spot
-        # ra_mask = self.resource_availability_mask(grid)
-        # res = np.argwhere(grid[0]*ra_mask == 8)  # shape (R, 2)
         aim = np.argwhere(build_plan[0]==1)
         if len(aim):
             b_num = 0
@@ -412,7 +345,6 @@ class MyStrategy:
             target_of[rows] = cols
             code_to_type = {v: k for k, v in self.entity_map.items()}
             for b in builders:
-                # targets[b.id] = aim[target_of[b_num]]
                 x, y = aim[target_of[b_num]]
                 move_spot = Vec2Int(x, y)
                 move_action = MoveAction(move_spot, True, False)
@@ -424,36 +356,8 @@ class MyStrategy:
                     build = BuildAction(build_entity, purpose_spot)
                     result.entity_actions[b.id] = EntityAction(move_action, build, None, None)
                 b_num += 1
-                pass
-            pass
-            # # TODO: Concatenate build functions
-            # # Build house
-            # if EntityType.HOUSE in build_order and len(house_spots_around):
-            #     build = BuildAction(EntityType.HOUSE, house_spot)
-            #     move_spot = house_spots_around[current_spot]
-            #     result.entity_actions[builder.id] = EntityAction(
-            #         MoveAction(move_spot, True, False), build, None, None)
-            #     current_spot += 1
-            #     if current_spot>len(house_spots_around)-1:
-            #         current_spot = 0
-            # # Repair house
-            # if len(house_in_order_to_repair):
-            #     entity = house_in_order_to_repair[0]
-            #     self.repair_action(entity, grid, builder, result, current_spot, player_view)
-            
-            # # Build ranged base
-            # if EntityType.RANGED_BASE in build_order and len(ranged_spots_around):
-            #     build = BuildAction(EntityType.RANGED_BASE, ranged_spot)
-            #     move_spot = ranged_spots_around[current_spot]
-            #     result.entity_actions[builder.id] = EntityAction(
-            #         MoveAction(move_spot, True, False), build, None, None)
-            #     current_spot += 1
-            #     if current_spot>len(ranged_spots_around)-1:
-            #         current_spot = 0
-            # # Repair ranged base
-            # if len(ranged_in_order_to_repair):
-            #     entity = ranged_in_order_to_repair[0]
-            #     self.repair_action(entity, grid, builder, result, current_spot, player_view)
+                if b_num>=b_max:
+                    break
     
     def miner_action(self, result, builders, grid):
         targets = self.builders_mine_strategy(grid, builders)
