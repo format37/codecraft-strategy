@@ -278,6 +278,7 @@ class MyStrategy:
             if entity.entity_type == entity_type:
                 entity_in_order_to_repair = True
                 break
+        # TODO: Ensure that place for building is available
         if resources_counted >= entity_props.initial_cost and not entity_in_order_to_repair:
             build_order.append(entity_type)
             resources_counted -= entity_props.initial_cost
@@ -362,11 +363,11 @@ class MyStrategy:
     def miner_action(self, result, builders, grid):
         targets = self.builders_mine_strategy(grid, builders)
         for builder in builders:
-            if builder not in self.builders:
-                if len(targets) and builder.id in targets.keys():
-                    # step = targets[builder.id]
-                    step = Vec2Int(*targets[builder.id])
-                result.entity_actions[builder.id] = EntityAction(MoveAction(step, True, False), None, None, None)
+            # if builder not in self.builders:
+            if len(targets) and builder.id in targets.keys():
+                # step = targets[builder.id]
+                step = Vec2Int(*targets[builder.id])
+            result.entity_actions[builder.id] = EntityAction(MoveAction(step, True, False), None, None, None)
 
     def produce_builders(self, resources, base, population_capacity, result, player_view, builders):
         if base is None:
@@ -377,8 +378,9 @@ class MyStrategy:
             build = BuildAction(EntityType.BUILDER_UNIT, new_unit_spot)
             result.entity_actions[base.id] = EntityAction(None, build, None, None)
             self.draw_rectangle(new_unit_spot.x,new_unit_spot.y,new_unit_spot.x+1,new_unit_spot.y+1)
-        else:
-            result.entity_actions[base.id] = EntityAction(None, None, None, None)
+        # else:
+            # result.entity_actions[base.id] = EntityAction(None, None, None, None)
+
 
     def produce_ranged(self, resources, base, population_capacity, result, player_view, ranged_units, grid):
         count_ranged = 0 if ranged_units is None else len(ranged_units)
