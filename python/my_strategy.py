@@ -115,10 +115,25 @@ class MyStrategy:
         grid[2]=fog
 
     def init_placement(self, player_view, grid):
-        # if self.house_mask is None or self.house_mask_complete == False:
+        if self.ranged_mask is None:
+            unit_size = player_view.entity_properties[EntityType.RANGED_BASE].size
+            self.ranged_mask = np.zeros([player_view.map_size, player_view.map_size], dtype=np.int8)            
+            self.ranged_mask[:unit_size,:unit_size] = 1 # left bottom
+            self.ranged_mask[unit_size:unit_size*3, unit_size:unit_size*3] = 1 # around the base
+            # Invert
+            self.ranged_mask = self.ranged_mask^1
+            pass
         if not self.house_mask_complete:
             unit_size = player_view.entity_properties[EntityType.HOUSE].size
             self.house_mask = np.zeros([player_view.map_size, player_view.map_size], dtype=np.int8)
+
+            # Additional placing
+            whole_map = np.ones((grid[0].shape), np.int8)
+            unit_size = player_view.entity_properties[EntityType.RANGED_BASE].size
+            # whole_map[unit_size*3+1:grid[0][0].shape[0], unit_size*3+1:grid[0][0].shape[0]] = 1
+            whole_map[0:unit_size*3+1, 0:unit_size*3+1] = 0
+            whole_map = whole_map^1
+
             self.house_mask[unit_size:,unit_size:] = 1
             # Don't build around corner until corner is not colonized
             corner = grid[0][0:3,0:3]
@@ -128,32 +143,27 @@ class MyStrategy:
                 # self.house_mask[0:6,0:3]=1
             else:
                 self.house_mask_complete = True
-            pass
-        if self.ranged_mask is None:
-            unit_size = player_view.entity_properties[EntityType.RANGED_BASE].size
-            self.ranged_mask = np.zeros([player_view.map_size, player_view.map_size], dtype=np.int8)            
-            self.ranged_mask[:unit_size,:unit_size] = 1 # left bottom
-            self.ranged_mask[unit_size:unit_size*3, unit_size:unit_size*3] = 1 # around the base
-            # Invert
-            self.ranged_mask = self.ranged_mask^1
+
+            self.house_mask *= whole_map
             pass
 
     def place_finder(self, grid, size, entity_type):
         available_grid = np.array(grid[0])
-        side = available_grid.shape[0]
+        board_side = available_grid.shape[0]
         if entity_type == EntityType.HOUSE:
             available_grid += self.house_mask + grid[2] # fog
-            for x in range(0, side-size+1, size):
-                snippet = available_grid[x:x + size, 0:size]
-                if np.sum(snippet)==0:
-                    return Vec2Int(x,0)
-                snippet = available_grid[0:size, x:x + size]
-                if np.sum(snippet)==0:
-                    return Vec2Int(0,x)
+            for i in range(0, board_side//size):
+                for diagonal in range(0,i+1):
+                    x = diagonal*size
+                    y = (i - diagonal)*size
+                    snippet = available_grid[x:x+size, y:y + size]
+                    if np.sum(snippet)==0:
+                        return Vec2Int(x,y)
+            
         elif entity_type == EntityType.RANGED_BASE:
             available_grid += self.ranged_mask + grid[2] # fog
-            for x in range(side-size+1):
-                for y in range(side-size+1):
+            for x in range(board_side-size+1):
+                for y in range(board_side-size+1):
                     snippet = available_grid[x:x + size, y:y + size]
                     if np.sum(snippet)==0:
                         return Vec2Int(x,y)
