@@ -383,18 +383,21 @@ class MyStrategy:
                 step = Vec2Int(*targets[builder.id])
             result.entity_actions[builder.id] = EntityAction(MoveAction(step, True, False), None, None, None)
 
-    def produce_builders(self, resources, base, population_capacity, result, player_view, builders):
+    def produce_builders(self, resources, base, population_capacity, result, player_view, builders, grid):
         if base is None:
             return
         builder_props = player_view.entity_properties[EntityType.BUILDER_UNIT]
+        base_props = player_view.entity_properties[EntityType.RANGED_BASE]
         if resources >= builder_props.initial_cost + len(builders) and population_capacity>3:
-            new_unit_spot = Vec2Int(base.position.x+4,base.position.y-1) # ToDo: Find empty
+            new_unit_spots = self.free_spots_around_v2(base.position, base_props.size, grid)
+            if len(new_unit_spots)==0:
+                return
+            spots = np.asanyarray(new_unit_spots)
+            best = spots[np.argmin(spots.sum(axis=1))]
+            new_unit_spot = Vec2Int(best[0],best[1])
             build = BuildAction(EntityType.BUILDER_UNIT, new_unit_spot)
             result.entity_actions[base.id] = EntityAction(None, build, None, None)
-            self.draw_rectangle(new_unit_spot.x,new_unit_spot.y,new_unit_spot.x+1,new_unit_spot.y+1)
-        # else:
-            # result.entity_actions[base.id] = EntityAction(None, None, None, None)
-
+            # self.draw_rectangle(new_unit_spot.x,new_unit_spot.y,new_unit_spot.x+1,new_unit_spot.y+1)
 
     def produce_ranged(self, resources, base, population_capacity, result, player_view, ranged_units, grid):
         count_ranged = 0 if ranged_units is None else len(ranged_units)
@@ -403,16 +406,23 @@ class MyStrategy:
         unit_props = player_view.entity_properties[EntityType.RANGED_UNIT]
         base_props = player_view.entity_properties[EntityType.RANGED_BASE]
         if resources >= unit_props.initial_cost + count_ranged and population_capacity>0:
-            new_unit_spot = self.free_spots_around(base.position, base_props.size, grid)
-            if len(new_unit_spot):
-                new_unit_spot = new_unit_spot[-1]
-            else:
+            # new_unit_spot = self.free_spots_around(base.position, base_props.size, grid)
+            # if len(new_unit_spot):
+            #     new_unit_spot = new_unit_spot[-1]
+            # else:
+            #     return
+            new_unit_spots = self.free_spots_around_v2(base.position, base_props.size, grid)
+            if len(new_unit_spots)==0:
                 return
+            spots = np.asanyarray(new_unit_spots)
+            best = spots[np.argmax(spots.sum(axis=1))]
+            new_unit_spot = Vec2Int(best[0],best[1])
+
             build = BuildAction(EntityType.RANGED_UNIT, new_unit_spot)
             result.entity_actions[base.id] = EntityAction(None, build, None, None)
-            self.draw_rectangle(new_unit_spot.x,new_unit_spot.y,new_unit_spot.x+1,new_unit_spot.y+1)
-        else:
-            result.entity_actions[base.id] = EntityAction(None, None, None, None)
+            # self.draw_rectangle(new_unit_spot.x,new_unit_spot.y,new_unit_spot.x+1,new_unit_spot.y+1)
+        # else:
+        #     result.entity_actions[base.id] = EntityAction(None, None, None, None)
 
     def ranged_action(self, result, ranged_units, player_view, grid):
         if len(ranged_units) == 0:
@@ -476,7 +486,7 @@ class MyStrategy:
 
         self.miner_action(result, builders, grid)
         self.builder_action(result, mine, resources, builders, base, player_view, grid, population_capacity)
-        self.produce_builders(resources, base, population_capacity, result, player_view, builders)
+        self.produce_builders(resources, base, population_capacity, result, player_view, builders, grid)
         self.produce_ranged(resources, ranged_base, population_capacity, result, player_view, ranged_units, grid)
         self.ranged_action(result, ranged_units, player_view, grid)
 
