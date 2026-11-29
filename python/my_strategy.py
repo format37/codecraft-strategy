@@ -311,7 +311,6 @@ class MyStrategy:
         if (len(build_order)==0 and len(repair_order)==0) or len(builders)==0:
             return
         
-        b_max = 3
         # Put in queue: building entity, spots_around, builders
         build_plan = np.zeros((5,*grid[0].shape), dtype=np.uint16)
         for entity_type in build_order:
@@ -337,9 +336,9 @@ class MyStrategy:
                 build_plan[2][idx[:,0],idx[:,1]] = spot.y
                 build_plan[3][idx[:,0],idx[:,1]] = 11 # Repair
                 build_plan[4][idx[:,0],idx[:,1]] = entity.id # Repair
-
         aim = np.argwhere(build_plan[0]==1)
-        if len(aim):
+        b_max = len(aim)
+        if b_max:
             b_num = 0
             bpos = np.array([(b.position.x, b.position.y) for b in builders])   # shape (B, 2), int
             dist = np.abs(bpos[:, None, :] - aim[None, :, :]).sum(axis=-1)   # shape (B, R)
