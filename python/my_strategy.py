@@ -145,6 +145,9 @@ class MyStrategy:
                 self.house_mask_complete = True
 
             self.house_mask *= whole_map
+
+            # Drop the corner house
+            self.house_mask[0:3,3:6]=1
             pass
 
     def place_finder(self, grid, size, entity_type):
