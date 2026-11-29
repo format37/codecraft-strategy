@@ -38,7 +38,7 @@ class MyStrategy:
             EntityType.WALL:10
         }
         # ToDo: Account entity_properties[entity.entity_type].sight_range
-        layers = 4 # entity type, owner, sight_range, entity_id
+        layers = 4 # entity type, owner, fog, entity_id
         grid = np.zeros((layers, player_view.map_size, player_view.map_size), dtype=np.int16)
         for entity in (player_view.entities):
             props = player_view.entity_properties[entity.entity_type]
@@ -142,16 +142,16 @@ class MyStrategy:
         available_grid = np.array(grid[0])
         side = available_grid.shape[0]
         if entity_type == EntityType.HOUSE:
-            available_grid += self.house_mask + grid[2]
+            available_grid += self.house_mask + grid[2] # fog
             for x in range(0, side-size+1, size):
-                snippet = available_grid[x:x + size, 0]
+                snippet = available_grid[x:x + size, 0:size]
                 if np.sum(snippet)==0:
                     return Vec2Int(x,0)
-                snippet = available_grid[0, x:x + size]
+                snippet = available_grid[0:size, x:x + size]
                 if np.sum(snippet)==0:
                     return Vec2Int(0,x)
         elif entity_type == EntityType.RANGED_BASE:
-            available_grid += self.ranged_mask
+            available_grid += self.ranged_mask + grid[2] # fog
             for x in range(side-size+1):
                 for y in range(side-size+1):
                     snippet = available_grid[x:x + size, y:y + size]
@@ -308,7 +308,7 @@ class MyStrategy:
     def builder_action(self, result, mine, resources, builders, base, player_view, grid, population_capacity):
         repair_order = self.get_repair_order(player_view, grid, mine)
         build_order = self.get_build_order(resources, player_view, grid, repair_order, population_capacity)
-        if len(build_order)==0 and len(repair_order)==0:
+        if (len(build_order)==0 and len(repair_order)==0) or len(builders)==0:
             return
         
         b_max = 3
@@ -317,6 +317,8 @@ class MyStrategy:
         for entity_type in build_order:
             entity_size = player_view.entity_properties[entity_type].size
             spot = self.place_finder(grid, entity_size, entity_type)
+            if spot is None:
+                continue
             spots_around = self.free_spots_around_v2(spot, entity_size, grid)
             if len(spots_around):
                 idx = np.asarray(spots_around)
