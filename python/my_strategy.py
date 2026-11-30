@@ -9,6 +9,13 @@ class MyStrategy:
     builders = []
     entity_map = None
     house_mask_complete = False
+    units_to_attack = []
+
+    def init_units_to_attack(self):
+        if len(self.units_to_attack)==0:
+            for key, val in self.entity_map.items():
+                if key != EntityType.RESOURCE:
+                    self.units_to_attack.append(key)
 
     def log(self, text):
         if self.debug:
@@ -229,35 +236,7 @@ class MyStrategy:
         if spot is None:
             return spots
         map_size = grid[0].shape[0]
-        for i in range(0,unit_size):            
-            # left
-            x = spot.x-1
-            y = spot.y+i
-            if x>=0 and y>=0 and x<map_size and y<map_size and grid[0][x][y] == 0:
-                spots.append(Vec2Int(x,y))
-            # right
-            x = spot.x+unit_size
-            y = spot.y+i
-            if x>=0 and y>=0 and x<map_size and y<map_size and grid[0][x][y] == 0:
-                spots.append(Vec2Int(x,y))
-            # top
-            x = spot.x+i
-            y = spot.y+unit_size
-            if x>=0 and y>=0 and x<map_size and y<map_size and grid[0][x][y] == 0:
-                spots.append(Vec2Int(x,y))
-            # bottom
-            x = spot.x+i
-            y = spot.y-1
-            if x>=0 and y>=0 and x<map_size and y<map_size and grid[0][x][y] == 0:
-                spots.append(Vec2Int(x,y))
-        return spots
-
-    def free_spots_around_v2(self, spot, unit_size, grid):
-        spots = []
-        if spot is None:
-            return spots
-        map_size = grid[0].shape[0]
-        for i in range(0,unit_size):            
+        for i in range(0,unit_size):
             # left
             x = spot.x-1
             y = spot.y+i
@@ -331,7 +310,7 @@ class MyStrategy:
             spot = self.place_finder(grid, entity_size, entity_type)
             if spot is None:
                 continue
-            spots_around = self.free_spots_around_v2(spot, entity_size, grid)
+            spots_around = self.free_spots_around(spot, entity_size, grid)
             if len(spots_around):
                 idx = np.asarray(spots_around)
                 build_plan[0][idx[:,0],idx[:,1]] = 1 # Spot to stay for builders
@@ -341,7 +320,7 @@ class MyStrategy:
         for entity in repair_order:
             entity_size = player_view.entity_properties[entity.entity_type].size
             spot = entity.position
-            spots_around = self.free_spots_around_v2(entity.position, entity_size, grid)
+            spots_around = self.free_spots_around(entity.position, entity_size, grid)
             if len(spots_around):
                 idx = np.asarray(spots_around)
                 build_plan[0][idx[:,0],idx[:,1]] = 1 # Spot to stay for builders
@@ -388,8 +367,9 @@ class MyStrategy:
             return
         builder_props = player_view.entity_properties[EntityType.BUILDER_UNIT]
         base_props = player_view.entity_properties[EntityType.RANGED_BASE]
-        if resources >= builder_props.initial_cost + len(builders) and population_capacity>3:
-            new_unit_spots = self.free_spots_around_v2(base.position, base_props.size, grid)
+        resources_required = builder_props.initial_cost + len(builders)
+        if resources >= resources_required and resources < resources_required*3 and population_capacity>3:
+            new_unit_spots = self.free_spots_around(base.position, base_props.size, grid)
             if len(new_unit_spots)==0:
                 return
             spots = np.asanyarray(new_unit_spots)
@@ -398,20 +378,18 @@ class MyStrategy:
             build = BuildAction(EntityType.BUILDER_UNIT, new_unit_spot)
             result.entity_actions[base.id] = EntityAction(None, build, None, None)
             # self.draw_rectangle(new_unit_spot.x,new_unit_spot.y,new_unit_spot.x+1,new_unit_spot.y+1)
+        else:
+            result.entity_actions[base.id] = EntityAction(None, None, None, None)
 
     def produce_ranged(self, resources, base, population_capacity, result, player_view, ranged_units, grid):
         count_ranged = 0 if ranged_units is None else len(ranged_units)
         if base is None:
             return
         unit_props = player_view.entity_properties[EntityType.RANGED_UNIT]
-        base_props = player_view.entity_properties[EntityType.RANGED_BASE]
+        # attack_range = unit_props.attack.attack_range
+        base_props = player_view.entity_properties[EntityType.RANGED_BASE]        
         if resources >= unit_props.initial_cost + count_ranged and population_capacity>0:
-            # new_unit_spot = self.free_spots_around(base.position, base_props.size, grid)
-            # if len(new_unit_spot):
-            #     new_unit_spot = new_unit_spot[-1]
-            # else:
-            #     return
-            new_unit_spots = self.free_spots_around_v2(base.position, base_props.size, grid)
+            new_unit_spots = self.free_spots_around(base.position, base_props.size, grid)
             if len(new_unit_spots)==0:
                 return
             spots = np.asanyarray(new_unit_spots)
@@ -420,19 +398,21 @@ class MyStrategy:
 
             build = BuildAction(EntityType.RANGED_UNIT, new_unit_spot)
             result.entity_actions[base.id] = EntityAction(None, build, None, None)
-            # self.draw_rectangle(new_unit_spot.x,new_unit_spot.y,new_unit_spot.x+1,new_unit_spot.y+1)
-        # else:
-        #     result.entity_actions[base.id] = EntityAction(None, None, None, None)
+        else:
+            result.entity_actions[base.id] = EntityAction(None, None, None, None)
 
     def ranged_action(self, result, ranged_units, player_view, grid):
         if len(ranged_units) == 0:
             return
-        attack = AttackAction(None, None)
+        unit_props = player_view.entity_properties[EntityType.RANGED_UNIT]
+        attack_range = unit_props.attack.attack_range
         # Find enemy
         # not res, not walls, not my
         # enemy_units = np.where((grid[0] != 8) & (grid[0] != 10) & (grid[1] != player_view.my_id))
         enemy_units = np.argwhere((grid[0] != 8) & (grid[0] != 10) & (grid[1] != player_view.my_id) & (grid[1] != 0))
         if len(enemy_units):
+            
+            # attack = AttackAction(None, None)
             # ranged position
             r_num = 0
             rpos = np.array([(r.position.x, r.position.y) for r in ranged_units])   # shape (B, 2), int
@@ -442,7 +422,13 @@ class MyStrategy:
             target_of[rows] = cols
             for unit in ranged_units:
                 target = enemy_units[target_of[r_num]]
-                move = MoveAction(Vec2Int(target[0], target[1]), True, True)
+                enemy_id = grid[3][target[0]][target[1]]
+                # move = MoveAction(Vec2Int(target[0], target[1]), True, True)
+                move = None
+                range = max(abs(unit.position.x-target[0]),abs(unit.position.y-target[1]))
+                auto = AutoAttack(range, self.units_to_attack)
+                # attack = AttackAction(Vec2Int(target[0], target[1]), auto)
+                attack = AttackAction(enemy_id, auto)
                 result.entity_actions[unit.id] = EntityAction(move, None, attack, None)
                 r_num += 1
             return
@@ -452,6 +438,8 @@ class MyStrategy:
             player_view.map_size-9,
             player_view.map_size-9
         )]
+        auto = AutoAttack(attack_range,[])
+        attack = AttackAction(None, auto)
         for unit in ranged_units:
             move = MoveAction(enemy_bases[0], True, True)
             result.entity_actions[unit.id] = EntityAction(move, None, attack, None)
@@ -460,6 +448,7 @@ class MyStrategy:
         self.debug = debug_interface  # None on the server and in batch mode: there is no viewer to draw in
         grid = self.vectorized_map(player_view)
         self.init_placement(player_view, grid)
+        self.init_units_to_attack()
         self.fog_area(player_view, grid)
         me = player_view.my_id
         mine = [e for e in player_view.entities if e.player_id == me]
