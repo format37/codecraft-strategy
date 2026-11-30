@@ -368,7 +368,13 @@ class MyStrategy:
         builder_props = player_view.entity_properties[EntityType.BUILDER_UNIT]
         base_props = player_view.entity_properties[EntityType.RANGED_BASE]
         resources_required = builder_props.initial_cost + len(builders)
-        if resources >= resources_required and resources < resources_required*3 and population_capacity>3:
+        enemy_units = np.argwhere(
+                    (grid[0] != 8) & # resource
+                    (grid[0] != 10) & # wall
+                    (grid[1] != player_view.my_id) & # enemy
+                    (grid[1] != 0) # empty
+                    )
+        if resources >= resources_required and population_capacity>0 and len(enemy_units)==0:
             new_unit_spots = self.free_spots_around(base.position, base_props.size, grid)
             if len(new_unit_spots)==0:
                 return
@@ -401,7 +407,7 @@ class MyStrategy:
         else:
             result.entity_actions[base.id] = EntityAction(None, None, None, None)
 
-    def ranged_action(self, result, ranged_units, player_view, grid):
+    def ranged_action(self, result, ranged_units, player_view, grid, base):
         if len(ranged_units) == 0:
             return
         unit_props = player_view.entity_properties[EntityType.RANGED_UNIT]
@@ -409,9 +415,13 @@ class MyStrategy:
         # Find enemy
         # not res, not walls, not my
         # enemy_units = np.where((grid[0] != 8) & (grid[0] != 10) & (grid[1] != player_view.my_id))
-        enemy_units = np.argwhere((grid[0] != 8) & (grid[0] != 10) & (grid[1] != player_view.my_id) & (grid[1] != 0))
+        enemy_units = np.argwhere(
+            (grid[0] != 8) & # resource
+            (grid[0] != 10) & # wall
+            (grid[1] != player_view.my_id) & # enemy
+            (grid[1] != 0) # empty
+            )
         if len(enemy_units):
-            
             # attack = AttackAction(None, None)
             # ranged position
             r_num = 0
@@ -423,8 +433,32 @@ class MyStrategy:
             for unit in ranged_units:
                 target = enemy_units[target_of[r_num]]
                 enemy_id = grid[3][target[0]][target[1]]
+                
                 # move = MoveAction(Vec2Int(target[0], target[1]), True, True)
-                move = None
+                enemy_pos_x, enemy_pos_y = target[0], target[1]
+                unit_pos_x, unit_pos_y = unit.position.x, unit.position.y                
+                distance = abs(enemy_pos_x-unit_pos_x)+abs(enemy_pos_y-unit_pos_y)
+                if distance>attack_range:
+                    pair = abs(enemy_pos_x-unit_pos_x), abs(enemy_pos_y-unit_pos_y)
+                    xy_ratio = max(pair)//min(pair)
+                    if abs(enemy_pos_x-unit_pos_x) > abs(enemy_pos_y-unit_pos_y):
+                        dst_x = attack_range//xy_ratio
+                        dst_y = attack_range*xy_ratio
+                    else:
+                        dst_x = attack_range*xy_ratio
+                        dst_y = attack_range//xy_ratio
+                    if enemy_pos_x>unit_pos_x:
+                        safe_spot_x = enemy_pos_x-dst_x
+                    else:
+                        safe_spot_x = enemy_pos_x+dst_x
+                    if enemy_pos_y>unit_pos_y:
+                        safe_spot_y = enemy_pos_x-dst_y
+                    else:
+                        safe_spot_y = enemy_pos_x+dst_y
+                    move = MoveAction(Vec2Int(safe_spot_x, safe_spot_y), True, True)
+                else:
+                    move = None
+
                 range = max(abs(unit.position.x-target[0]),abs(unit.position.y-target[1]))
                 auto = AutoAttack(range, self.units_to_attack)
                 # attack = AttackAction(Vec2Int(target[0], target[1]), auto)
@@ -433,16 +467,19 @@ class MyStrategy:
                 r_num += 1
             return
 
-        # Go to the base
-        enemy_bases = [Vec2Int(
-            player_view.map_size-9,
-            player_view.map_size-9
-        )]
-        auto = AutoAttack(attack_range,[])
-        attack = AttackAction(None, auto)
-        for unit in ranged_units:
-            move = MoveAction(enemy_bases[0], True, True)
-            result.entity_actions[unit.id] = EntityAction(move, None, attack, None)
+        base_props = player_view.entity_properties[EntityType.RANGED_BASE]
+        if base is not None and \
+            len(ranged_units)>len(self.free_spots_around(base.position, base_props.size, grid)):
+            # Go to the base
+            enemy_bases = [Vec2Int(
+                player_view.map_size-9,
+                player_view.map_size-9
+            )]
+            auto = AutoAttack(attack_range,[])
+            attack = AttackAction(None, auto)
+            for unit in ranged_units:
+                move = MoveAction(enemy_bases[0], True, True)
+                result.entity_actions[unit.id] = EntityAction(move, None, attack, None)
 
     def get_action(self, player_view, debug_interface):
         self.debug = debug_interface  # None on the server and in batch mode: there is no viewer to draw in
@@ -477,7 +514,7 @@ class MyStrategy:
         self.builder_action(result, mine, resources, builders, base, player_view, grid, population_capacity)
         self.produce_builders(resources, base, population_capacity, result, player_view, builders, grid)
         self.produce_ranged(resources, ranged_base, population_capacity, result, player_view, ranged_units, grid)
-        self.ranged_action(result, ranged_units, player_view, grid)
+        self.ranged_action(result, ranged_units, player_view, grid, ranged_base)
 
         return result
 
